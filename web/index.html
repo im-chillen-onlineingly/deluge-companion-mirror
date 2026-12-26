@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="theme-color" content="#23262f" />
+<title>Deluge Companion (offline)</title>
+</head>
+<body>
+<header class="site-bar">
+  <h1>deluge<span>Companion</span></h1>
+  <span class="ver">Offline copy, %DATE%</span>
+  <select id="theme" aria-label="Theme"><option value="auto">Auto</option><option value="dark">Dark</option><option value="light">Light</option></select>
+</header>
+<div class="wrap">
+  <div id="dc-companion-title" style="height:1px"></div>
+  <div id="app"></div>
+  <p class="about">Built from the Deluge Community Firmware website source, commit %SHORT% (<a href="https://github.com/SynthstromAudible/DelugeFirmware/tree/%COMMIT%/website">source</a>, GPL-3.0). Original implementations by <a href="https://fheft.github.io/deluge-companion/">Florian Heft</a> and <a href="https://handeyeco.github.io/deluge-shortcuts">Matthew</a>. The project notes that some shortcuts may be incorrect or missing. This copy was made on %DATE%. <a href="https://delugecommunity.com/reference/deluge_companion/">Live version</a>.<span id="pdf-link-slot"></span></p>
+</div>
+<script type="module" src="/main.js"></script>
+</body>
+</html>

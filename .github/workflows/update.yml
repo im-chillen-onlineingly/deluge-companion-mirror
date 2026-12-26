@@ -1,0 +1,84 @@
+name: Check for updates
+on:
+  schedule:
+    - cron: "23 13 * * *" # daily
+  workflow_dispatch: # the "Run workflow" button
+  push:
+    branches: [main]
+    paths-ignore: ["state.json", "shortcuts.json", "last-checked.txt"]
+concurrency: { group: update, cancel-in-progress: false }
+permissions: { contents: read }
+
+jobs:
+  # Runs code from the firmware repo, so it gets no write access.
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.fetch.outputs.changed == 'true' || github.event_name != 'schedule' }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - id: fetch
+        run: node scripts/fetch.mjs
+      - if: steps.fetch.outputs.changed == 'true' || github.event_name != 'schedule'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq fonts-dejavu-core
+          npm ci
+          npm run build
+      - if: steps.fetch.outputs.changed == 'true' || github.event_name != 'schedule'
+        uses: actions/upload-artifact@v4
+        with:
+          name: notes
+          path: |
+            dist/state.json
+            dist/shortcuts.json
+            dist/changes.md
+      - if: steps.fetch.outputs.changed == 'true' || github.event_name != 'schedule'
+        uses: actions/upload-pages-artifact@v3
+        with: { path: dist/public }
+
+  publish:
+    needs: build
+    if: needs.build.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    permissions: { contents: write, issues: write, pages: write, id-token: write }
+    environment: { name: github-pages, url: "${{ steps.pages.outputs.page_url }}" }
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v4
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: notes, path: notes }
+      - name: Remember what was published
+        run: |
+          cp notes/state.json notes/shortcuts.json .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state.json shortcuts.json
+          git diff --cached --quiet || { git commit -m "Update Companion copy"; git push; }
+      - name: Tell the owner what changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SITE: ${{ steps.pages.outputs.page_url }}
+        run: |
+          [ -s notes/changes.md ] || exit 0
+          { echo "@${{ github.repository_owner }} The Deluge Companion changed. Your phone picks this up by itself. New Supernote file: ${SITE}deluge-companion-supernote.pdf"; echo; head -c 55000 notes/changes.md; } > body.md
+          gh issue create --title "Deluge Companion updated $(date +%F)" --body-file body.md
+
+  # GitHub switches off schedules in public repos after 60 quiet days.
+  keepalive:
+    needs: build
+    if: github.event_name == 'schedule' && needs.build.outputs.build != 'true'
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          age=$(( ($(date +%s) - $(git log -1 --format=%ct)) / 86400 ))
+          [ "$age" -ge 40 ] || exit 0
+          date +%F > last-checked.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add last-checked.txt && git commit -m "Still checking" && git push
